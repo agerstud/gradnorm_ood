@@ -11,6 +11,7 @@ import os
 
 from sklearn.linear_model import LogisticRegressionCV
 from torch.autograd import Variable
+from utils.recursive_dataset import RecursiveImageDataset
 from utils.mahalanobis_lib import get_Mahalanobis_score
 
 
@@ -25,7 +26,7 @@ def make_id_ood(args, logger):
     ])
 
     in_set = tv.datasets.ImageFolder(args.in_datadir, val_tx)
-    out_set = tv.datasets.ImageFolder(args.out_datadir, val_tx)
+    out_set = RecursiveImageDataset(args.out_datadir, val_tx)
 
     logger.info(f"Using an in-distribution set with {len(in_set)} images.")
     logger.info(f"Using an out-of-distribution set with {len(out_set)} images.")
@@ -245,7 +246,9 @@ if __name__ == "__main__":
     parser = arg_parser()
 
     parser.add_argument("--in_datadir", help="Path to the in-distribution data folder.")
-    parser.add_argument("--out_datadir", help="Path to the out-of-distribution data folder.")
+    parser.add_argument("--out_datadir", default="/home/datasets/SUN397/SUN397",
+                        help="Path to the out-of-distribution data folder. "
+                             "Any nesting depth is accepted.")
 
     parser.add_argument('--score', choices=['MSP', 'ODIN', 'Energy', 'Mahalanobis', 'GradNorm'], default='GradNorm')
 
