@@ -3,13 +3,15 @@
 and the MSP / ODIN / Energy baselines.
 
 In-distribution: the 200,000 held-out EMNIST test digits of each model's own split.
-Out-of-distribution (as in Oberdiek et al.): EMNIST letters, CIFAR10 (gray, 28x28), uniform noise.
+Out-of-distribution, selectable with --ood_sets (default: all):
+    letters (EMNIST letters), CIFAR10 (gray 28x28), SVHN (gray 28x28), noise (uniform).
 
 Scores are "higher = more in-distribution" for every method (as in test_ood.py), so the
 metrics come from utils.test_utils.get_measures (AUROC, AUPR-In, AUPR-Out, FPR95).
 
   python test_cnn_ood.py                        # all methods, all seeds found in --ckpt_dir
   python test_cnn_ood.py --scores GradNorm --seeds 0 1 2
+  python test_cnn_ood.py --ood_sets SVHN letters   # only these OOD sets
 """
 import argparse
 import glob
@@ -23,12 +25,13 @@ import torch
 import torch.nn.functional as F
 
 from utils.emnist_ood_data import (load_digit_pool, split_indices, load_letters,
-                                   load_cifar_gray, make_noise, to_input)
+                                   load_cifar_gray, load_svhn_gray, make_noise, to_input)
 from utils.small_cnn import SmallCNN
 from utils.test_utils import get_measures
 
 METHODS = ['MSP', 'ODIN', 'Energy', 'GradNorm']
 METRICS = ['AUROC', 'AUPR-In', 'AUPR-Out', 'FPR95']
+OOD_SETS = ['letters', 'CIFAR10', 'SVHN', 'noise']
 
 
 @torch.no_grad()
@@ -106,6 +109,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--emnist_root', default='dataset/id_data/EMNIST')
     p.add_argument('--cifar_root', default='dataset/ood_data/CIFAR10')
+    p.add_argument('--svhn_root', default='dataset/ood_data/SVHN')
+    p.add_argument('--ood_sets', nargs='+', choices=OOD_SETS, default=OOD_SETS,
+                   help='OOD sets to test against (only the chosen ones are loaded/downloaded)')
     p.add_argument('--ckpt_dir', default='checkpoints/emnist_cnn')
     p.add_argument('--seeds', type=int, nargs='*', default=None, help='default: every checkpoint found')
     p.add_argument('--scores', nargs='+', choices=METHODS, default=METHODS)
@@ -123,9 +129,11 @@ def main():
     assert seeds, f'no cnn_seed*.pth in {args.ckpt_dir}; run train_cnn_emnist.py first'
 
     x, y = load_digit_pool(args.emnist_root)
-    ood = {'letters': load_letters(args.emnist_root),
-           'CIFAR10': load_cifar_gray(args.cifar_root),
-           'noise': make_noise()}
+    loaders = {'letters': lambda: load_letters(args.emnist_root),
+               'CIFAR10': lambda: load_cifar_gray(args.cifar_root),
+               'SVHN': lambda: load_svhn_gray(args.svhn_root),
+               'noise': make_noise}
+    ood = {name: loaders[name]() for name in args.ood_sets}
     print({k: len(v) for k, v in ood.items()}, flush=True)
 
     results = {}          # results[ood][method][metric] -> list over seeds

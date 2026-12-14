@@ -2,7 +2,7 @@
 
 In-distribution : EMNIST digits (28x28 gray). The 280,000 digits are pooled and
                   split per seed into 60,000 train / 20,000 validation / 200,000 test.
-Out-of-dist.    : EMNIST letters, CIFAR10 (gray, 28x28) and uniform noise,
+Out-of-dist.    : EMNIST letters, CIFAR10 (gray, 28x28), SVHN (gray, 28x28) and uniform noise,
                   20,000 images each.
 
 Everything is returned as uint8 tensors [N, 28, 28]; call to_input() to get the
@@ -48,6 +48,17 @@ def load_cifar_gray(root, n=N_OOD, seed=0):
     idx = np.random.RandomState(seed).permutation(len(x))[:n]
     x = torch.from_numpy(x[idx]).float()
     gray = x @ torch.tensor([0.299, 0.587, 0.114])                   # ITU-R 601 luma, like PIL 'L'
+    gray = F.interpolate(gray[:, None], size=(28, 28), mode='bilinear',
+                         align_corners=False, antialias=True)[:, 0]
+    return gray.round().clamp(0, 255).to(torch.uint8)
+
+
+def load_svhn_gray(root, n=N_OOD, seed=0):
+    """SVHN test images (26,032) as gray scale, coarsened to 28x28 (n random images)."""
+    ds = tv.datasets.SVHN(root, split='test', download=True)
+    x = torch.from_numpy(ds.data).float()                            # [N,3,32,32] (channels first)
+    idx = np.random.RandomState(seed).permutation(len(x))[:n]
+    gray = torch.einsum('nchw,c->nhw', x[idx], torch.tensor([0.299, 0.587, 0.114]))
     gray = F.interpolate(gray[:, None], size=(28, 28), mode='bilinear',
                          align_corners=False, antialias=True)[:, 0]
     return gray.round().clamp(0, 255).to(torch.uint8)
